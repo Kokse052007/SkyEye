@@ -1,0 +1,10 @@
+# Trainierte Modelle und Aufnahmen nicht ins Repository (zu groß, werden neu erzeugt)
+*.hef
+*.onnx
+*.har
+*.zip
+skyeye_aufnahmen/
+kalibrierung/
+__pycache__/
+*.pyc
+.DS_Store
