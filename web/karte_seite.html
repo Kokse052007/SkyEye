@@ -1,0 +1,291 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sky Eye – Einsatzkarte</title>
+<link rel="stylesheet" href="/static/leaflet.css">
+<script src="/static/leaflet.js"></script>
+<style>
+:root{--bg:#070c16;--panel:#0b1220;--panel2:#111a2c;--linie:#1e293b;--text:#e2e8f0;--text2:#94a3b8;
+ --akzent:#22d3ee;--ok:#22c55e;--warn:#f59e0b;--alarm:#ef4444;--blau:#3b82f6}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:14px;padding:12px 22px;background:var(--panel);border-bottom:1px solid var(--linie)}
+.logo{width:22px;height:22px;border:2px solid var(--akzent);border-radius:50%;display:grid;place-items:center}
+.logo:after{content:"";width:7px;height:7px;border-radius:50%;background:var(--akzent)}
+.marke{font-weight:700;font-size:17px;letter-spacing:.04em}
+.unter{color:var(--text2);font-size:12px;letter-spacing:.08em;text-transform:uppercase;padding-left:14px;border-left:1px solid var(--linie)}
+nav{display:flex;gap:4px;margin-left:18px;background:var(--bg);padding:3px;border-radius:8px}
+nav a{color:var(--text2);text-decoration:none;font-weight:600;font-size:13px;padding:6px 14px;border-radius:6px}
+nav a.aktiv{background:var(--panel2);color:var(--text)}
+.chips{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.chip{font-size:12px;padding:5px 11px;border:1px solid var(--linie);border-radius:999px;color:var(--text2);white-space:nowrap}
+.chip b{color:var(--text);font-weight:600}
+.chip.demo{border-color:var(--warn);color:var(--warn)}
+.chip.alarm{border-color:var(--alarm);background:rgba(239,68,68,.12)}
+.chip.alarm b{color:#fecaca}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 420px;min-height:0}
+@media(max-width:1000px){main{grid-template-columns:1fr;grid-template-rows:60vh auto}}
+#karte{height:100%;min-height:420px;background:#0f172a}
+aside{background:var(--panel);border-left:1px solid var(--linie);display:flex;flex-direction:column;min-height:0}
+.abschnitt{padding:14px 16px;border-bottom:1px solid var(--linie)}
+.titel{font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--text2);display:flex;justify-content:space-between;align-items:center}
+.live{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:var(--ok);letter-spacing:.05em}
+.live:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok);animation:p 1.6s infinite}
+@keyframes p{50%{opacity:.25}}
+.mini{margin-top:10px;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#000;display:block}
+.kennzahlen{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.zahl{background:var(--panel2);border:1px solid var(--linie);border-radius:8px;padding:9px 10px}
+.zahl span{display:block;font-size:10px;letter-spacing:.08em;color:var(--text2);text-transform:uppercase}
+.zahl b{font-size:20px;font-weight:700}
+.filter{display:flex;gap:4px;background:var(--bg);padding:3px;border-radius:8px}
+.filter button{border:0;background:none;color:var(--text2);font:600 12px Inter,-apple-system,sans-serif;padding:5px 10px;border-radius:6px;cursor:pointer}
+.filter button.aktiv{background:var(--panel2);color:var(--text)}
+.liste{flex:1;overflow:auto}
+.fund{display:flex;gap:12px;padding:11px 16px;border-bottom:1px solid var(--linie);cursor:pointer;transition:background .15s}
+.fund:hover,.fund.gewaehlt{background:#0f1830}
+.fund img{width:104px;height:58px;object-fit:cover;border-radius:5px;flex:none;background:#000}
+.fund .info{min-width:0;flex:1}
+.fund .kopf{display:flex;align-items:center;gap:7px}
+.marke-k{font-size:10px;font-weight:700;letter-spacing:.06em;padding:2px 6px;border-radius:3px;color:#fff}
+.m{background:var(--alarm)}.t{background:var(--ok)}.f{background:var(--blau)}
+.fund .name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fund .meta{color:var(--text2);font-size:12px;margin-top:3px;font-variant-numeric:tabular-nums}
+.fund .proz{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
+.nichts{padding:30px 16px;text-align:center;color:var(--text2)}
+.kartenknoepfe{position:absolute;top:12px;left:56px;z-index:500;display:flex;gap:8px}
+.kk{height:34px;padding:0 13px;border-radius:7px;border:1px solid var(--linie);background:rgba(11,18,32,.92);color:var(--text);
+ font:600 12px Inter,-apple-system,sans-serif;cursor:pointer}
+.kk.an{border-color:var(--akzent);color:var(--akzent)}
+.kartenwrap{position:relative;min-height:0}
+/* Leaflet im dunklen Stil */
+.leaflet-container{font-family:inherit;background:#0f172a}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--text);border:1px solid var(--linie)}
+.leaflet-popup-content{margin:10px}
+.leaflet-popup-content img{width:280px;border-radius:5px;display:block;margin-bottom:8px}
+.pop-t{font-weight:700;font-size:14px}.pop-m{color:var(--text2);font-size:12px;font-variant-numeric:tabular-nums}
+.leaflet-control-layers{background:var(--panel);color:var(--text);border:1px solid var(--linie)!important}
+.leaflet-bar a{background:var(--panel);color:var(--text);border-color:var(--linie)}
+.leaflet-control-attribution{background:rgba(11,18,32,.8)!important;color:var(--text2)}
+.leaflet-control-attribution a{color:var(--text2)}
+.drohne{width:20px;height:20px;border-radius:50%;background:var(--akzent);border:3px solid #fff;box-shadow:0 0 0 0 rgba(34,211,238,.7);animation:ring 1.8s infinite}
+@keyframes ring{70%{box-shadow:0 0 0 18px rgba(34,211,238,0)}100%{box-shadow:0 0 0 0 rgba(34,211,238,0)}}
+.fundpunkt{border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+.fundpunkt.neu{animation:neu 1s 4}
+@keyframes neu{50%{transform:scale(1.8)}}
+.keinkarte{position:absolute;inset:0;display:none;place-items:center;color:var(--text2);text-align:center;padding:30px;z-index:400}
+.flugwahl{display:flex;align-items:center;gap:8px;margin-left:14px}
+.flugwahl select{appearance:none;-webkit-appearance:none;background:var(--panel2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2394a3b8' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 11px center;
+ color:var(--text);border:1px solid var(--linie);border-radius:7px;height:32px;padding:0 30px 0 11px;font:600 12px Inter,-apple-system,sans-serif;cursor:pointer}
+.flugwahl .kk{height:32px}
+.chip.archiv{border-color:#64748b;color:#cbd5e1}
+.ikon{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:7px;border:1px solid var(--linie);background:var(--panel2);color:var(--text2);cursor:pointer}
+.ikon:hover{border-color:var(--alarm);color:var(--alarm)}
+.ikon svg{width:15px;height:15px}
+.titel-r{display:flex;gap:8px;align-items:center}
+.fund{position:relative}
+.fund .weg{position:absolute;right:12px;bottom:10px;opacity:0;transition:.15s;width:26px;height:26px}
+.fund:hover .weg{opacity:1}
+.fund:hover .proz{visibility:visible}
+.schleier{position:fixed;inset:0;background:rgba(2,6,15,.72);backdrop-filter:blur(3px);display:none;place-items:center;z-index:2000}
+.schleier.offen{display:grid}
+#frage{z-index:2100}
+.dialog{background:var(--panel);border:1px solid var(--linie);border-radius:12px;width:min(440px,92vw);padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.dialog.breit{width:min(860px,94vw);padding:0}
+.dialog h3{margin:0 0 8px;font-size:16px}
+.dialog p{margin:0 0 20px;color:var(--text2)}
+.dialog .knoepfe{display:flex;justify-content:flex-end;gap:10px}
+.btn{height:36px;padding:0 16px;border-radius:8px;border:1px solid var(--linie);background:var(--panel2);color:var(--text);font:600 13px Inter,-apple-system,sans-serif;cursor:pointer}
+.btn:hover{border-color:#334155}
+.btn.gefahr{background:var(--alarm);border-color:var(--alarm);color:#fff}
+.btn.gefahr:hover{filter:brightness(1.08)}
+.btn.klein{height:30px;padding:0 11px;font-size:12px}
+.btn.klein.gefahr{background:rgba(239,68,68,.12);color:#fca5a5;border-color:rgba(239,68,68,.45)}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.vkopf{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--linie)}
+.vkopf h3{margin:0}
+.vtab{max-height:60vh;overflow:auto}
+.vtab table{width:100%;border-collapse:collapse}
+.vtab th{position:sticky;top:0;background:var(--panel);text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text2);padding:9px 14px;border-bottom:1px solid var(--linie);font-weight:600}
+.vtab td{padding:11px 14px;border-bottom:1px solid var(--linie);font-size:13px;font-variant-numeric:tabular-nums}
+.vtab tr.gewaehlt td{background:#0f1830}
+.vtab .name b{display:block}.vtab .name span{color:var(--text2);font-size:12px}
+.badge{font-size:10px;font-weight:700;letter-spacing:.06em;padding:2px 6px;border-radius:3px;background:rgba(34,197,94,.15);color:#86efac;margin-left:6px}
+.aktionen{display:flex;gap:6px;justify-content:flex-end}
+.vfuss{padding:12px 20px;color:var(--text2);font-size:12px}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;transition:.25s;z-index:1000;
+ background:var(--panel2);border:1px solid var(--linie);border-left:3px solid var(--alarm);padding:11px 18px;border-radius:8px;font-size:13px}
+#toast.zeigen{opacity:1;transform:translateX(-50%)}
+</style></head><body>
+<header>
+ <div class="logo"></div><div class="marke">SKY EYE</div><div class="unter">Bodenstation · Einsatzkarte</div>
+ <nav><a href="/">Live</a><a class="aktiv" href="/karte">Einsatzkarte</a><a href="/dateien">Dateien</a></nav>
+ <div class="flugwahl"><select id="flugwahl" onchange="flugWechseln(this.value)"></select>
+  <button class="kk" onclick="verwaltungOeffnen()">Flüge verwalten</button></div>
+ <div class="chips">
+  <div class="chip demo" id="demo" style="display:none">SIMULIERTER FLUG</div>
+  <div class="chip archiv" id="archiv" style="display:none">ARCHIV · nur Ansicht</div>
+  <div class="chip" id="chip-pers">Personen <b id="c-pers">0</b></div>
+  <div class="chip">GPS <b id="c-gps">–</b></div>
+  <div class="chip">CPU <b id="c-cpu">–</b></div>
+ </div>
+</header>
+<main>
+ <div class="kartenwrap">
+  <div id="karte"></div>
+  <div class="kartenknoepfe">
+   <button class="kk an" id="folgen" onclick="folgenUmschalten()">Drohne folgen</button>
+   <button class="kk" onclick="alleZeigen()">Alle Funde zeigen</button>
+  </div>
+  <div class="keinkarte" id="keinkarte">Kartenbibliothek konnte nicht geladen werden.<br>Der anzeigende Rechner braucht beim ersten Laden Internet<br>(oder Leaflet im Ordner „static“ auf dem Pi).</div>
+ </div>
+ <aside>
+  <div class="abschnitt">
+   <div class="titel">Live-Bild <span class="live">LIVE</span></div>
+   <img class="mini" src="/stream" alt="Live">
+   <div class="kennzahlen">
+    <div class="zahl"><span>Funde</span><b id="k-funde">0</b></div>
+    <div class="zahl"><span>Personen</span><b id="k-pers" style="color:var(--alarm)">0</b></div>
+    <div class="zahl"><span>Tiere</span><b id="k-tiere" style="color:var(--ok)">0</b></div>
+   </div>
+  </div>
+  <div class="abschnitt"><div class="titel">Funde
+   <div class="titel-r"><button class="ikon" title="Alle Funde dieses Flugs löschen" onclick="alleFundeLoeschen()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>
+   <div class="filter"><button class="aktiv" data-f="alle" onclick="filtern(this)">Alle</button>
+   <button data-f="mensch" onclick="filtern(this)">Personen</button><button data-f="tier" onclick="filtern(this)">Tiere</button></div></div></div></div>
+  <div class="liste" id="liste"></div>
+ </aside>
+</main>
+<div id="toast"></div>
+<div class="schleier" id="frage"><div class="dialog"><h3 id="frage-t"></h3><p id="frage-x"></p>
+ <div class="knoepfe"><button class="btn" id="frage-nein">Abbrechen</button><button class="btn gefahr" id="frage-ja">Löschen</button></div></div></div>
+<div class="schleier" id="verwaltung" onclick="if(event.target==this)verwaltungSchliessen()"><div class="dialog breit">
+ <div class="vkopf"><h3>Flüge verwalten</h3><button class="btn klein" onclick="verwaltungSchliessen()">Schließen</button></div>
+ <div class="vtab"><table><thead><tr><th>Flug</th><th>Funde</th><th>Personen</th><th>Fotos</th><th>Videos</th><th>Größe</th><th></th></tr></thead>
+ <tbody id="vliste"></tbody></table></div>
+ <div class="vfuss">Gespeichert auf dem Pi unter ~/skyeye_aufnahmen/Flug_… · Gelöschte Flüge können nicht wiederhergestellt werden.</div>
+</div></div>
+<script>
+const FARBE={mensch:'#ef4444',tier:'#22c55e',fahrzeug:'#3b82f6'};
+const KURZ={mensch:['PERSON','m'],tier:['TIER','t'],fahrzeug:['FAHRZEUG','f']};
+let karte=null, drohne=null, linie=null, marker={}, bekannt=null, folgen=true, filter='alle', funde=[], gewaehlt=null;
+let flug='', aktuellerFlug='', fluege=[], ersteAnsicht=true;
+const bildUrl=f=>`/funde/${encodeURIComponent(f.flug)}/${encodeURIComponent(f.bild)}`;
+const muell='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+
+function bestaetigen(titel,text,knopf='Löschen'){return new Promise(ok=>{
+ const s=document.getElementById('frage');document.getElementById('frage-t').textContent=titel;
+ document.getElementById('frage-x').textContent=text;document.getElementById('frage-ja').textContent=knopf;s.classList.add('offen');
+ const fertig=w=>{s.classList.remove('offen');ok(w);};
+ document.getElementById('frage-ja').onclick=()=>fertig(true);document.getElementById('frage-nein').onclick=()=>fertig(false);});}
+async function post(u){return (await fetch(u,{method:'POST'})).json();}
+const flugText=f=>`${f.datum} · ${f.uhrzeit}`;
+
+async function fluegeLaden(){
+ try{fluege=(await (await fetch('/fluege')).json()).fluege;}catch(e){return;}
+ const a=fluege.find(f=>f.aktuell);aktuellerFlug=a?a.name:'';
+ const sel=document.getElementById('flugwahl');
+ sel.innerHTML=fluege.map(f=>`<option value="${f.aktuell?'':f.name}">${f.aktuell?'● Aktueller Flug · '+f.uhrzeit:'Flug '+flugText(f)} (${f.funde})</option>`).join('');
+ sel.value=flug;verwaltungZeichnen();}
+function verwaltungZeichnen(){
+ document.getElementById('vliste').innerHTML=fluege.length?fluege.map(f=>`<tr class="${(f.aktuell?'':f.name)==flug?'gewaehlt':''}">
+  <td class="name"><b>${f.datum} · ${f.uhrzeit}${f.aktuell?'<span class="badge">LÄUFT</span>':''}</b><span>${f.name}</span></td>
+  <td>${f.funde}</td><td>${f.personen}</td><td>${f.fotos}</td><td>${f.videos}</td><td>${f.groesse}</td>
+  <td><div class="aktionen"><button class="btn klein" onclick="flugWechseln('${f.aktuell?'':f.name}');verwaltungSchliessen()">Anzeigen</button>
+  <button class="btn klein gefahr" ${f.aktuell?'disabled title="Der laufende Flug kann nicht gelöscht werden"':''} onclick="flugLoeschen('${f.name}')">Löschen</button></div></td></tr>`).join('')
+  :'<tr><td colspan="7" class="nichts">Keine Flüge gespeichert</td></tr>';}
+function verwaltungOeffnen(){fluegeLaden();document.getElementById('verwaltung').classList.add('offen');}
+function verwaltungSchliessen(){document.getElementById('verwaltung').classList.remove('offen');}
+async function flugLoeschen(name){const f=fluege.find(x=>x.name==name);
+ if(!await bestaetigen('Flug löschen?',`Der Flug vom ${flugText(f)} wird mit allen ${f.funde} Funden, ${f.fotos} Fotos und ${f.videos} Videos (${f.groesse}) endgültig vom Pi gelöscht.`,'Flug löschen'))return;
+ const d=await post(`/flug/${encodeURIComponent(name)}/loeschen`);toast(d.meldung||d.fehler);
+ if(flug==name)flugWechseln('');else fluegeLaden();}
+function karteLeeren(){for(const m of Object.values(marker))if(karte)karte.removeLayer(m);marker={};
+ if(drohne&&karte){karte.removeLayer(drohne);drohne=null;}if(linie)linie.setLatLngs([]);bekannt=null;gewaehlt=null;}
+async function flugWechseln(name){flug=name;karteLeeren();ersteAnsicht=true;
+ folgen=!name;document.getElementById('folgen').classList.toggle('an',folgen);await aktualisieren();fluegeLaden();}
+async function alleFundeLoeschen(){if(!funde.length){toast('Keine Funde zum Löschen');return;}
+ if(!await bestaetigen('Alle Funde löschen?',`${funde.length} Funde dieses Flugs werden mit ihren Snapshots endgültig gelöscht. Die Flugspur bleibt erhalten.`,'Funde löschen'))return;
+ const d=await post('/funde/loeschen'+(flug?'?flug='+encodeURIComponent(flug):''));toast(d.meldung);await aktualisieren();fluegeLaden();}
+async function fundLoeschen(ev,bild){ev.stopPropagation();const f=funde.find(x=>x.bild==bild);
+ if(!await bestaetigen('Fund löschen?',`${f.name} (${pct(f.score)}) vom ${f.datum} ${f.uhrzeit} wird gelöscht.`))return;
+ await post(`/fund/${encodeURIComponent(f.flug)}/${encodeURIComponent(bild)}/loeschen`);toast('Fund gelöscht');await aktualisieren();fluegeLaden();}
+const pct=v=>Math.round(v*100)+' %';
+const koord=(a,b)=>a==null?'ohne GPS':`${Math.abs(a).toFixed(5)}° ${a>=0?'N':'S'}, ${Math.abs(b).toFixed(5)}° ${b>=0?'E':'W'}`;
+
+function toast(t){if(!t)return;const e=document.getElementById('toast');e.textContent=t;e.classList.add('zeigen');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('zeigen'),4000);}
+
+function karteStarten(){
+ if(typeof L==='undefined'){document.getElementById('keinkarte').style.display='grid';return;}
+ karte=L.map('karte',{zoomControl:true}).setView([47.6,14.1],7);
+ const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap-Mitwirkende'});
+ const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  {maxZoom:19,attribution:'Bilder © Esri, Maxar, Earthstar Geographics'});
+ sat.addTo(karte);
+ L.control.layers({'Satellit':sat,'Karte':osm},null,{position:'topright'}).addTo(karte);
+ L.control.scale({imperial:false}).addTo(karte);
+ linie=L.polyline([],{color:'#22d3ee',weight:3,opacity:.85,dashArray:'6 6'}).addTo(karte);
+ karte.on('dragstart',()=>{folgen=false;document.getElementById('folgen').classList.remove('an');});
+}
+function folgenUmschalten(){folgen=!folgen;document.getElementById('folgen').classList.toggle('an',folgen);if(folgen&&drohne)karte.panTo(drohne.getLatLng());}
+function alleZeigen(){if(!karte)return;const p=funde.filter(f=>f.lat!=null).map(f=>[f.lat,f.lon]);
+ if(drohne)p.push(drohne.getLatLng());if(p.length){folgen=false;document.getElementById('folgen').classList.remove('an');karte.fitBounds(p,{padding:[60,60],maxZoom:18});}}
+function filtern(b){filter=b.dataset.f;document.querySelectorAll('.filter button').forEach(x=>x.classList.toggle('aktiv',x==b));liste();markerZeigen();}
+
+function popup(f){return `<img src="${bildUrl(f)}"><div class="pop-t">${f.name} · ${pct(f.score)}</div>
+ <div class="pop-m">${f.datum} ${f.uhrzeit}<br>${koord(f.lat,f.lon)}${f.anzahl>1?'<br>'+f.anzahl+' gleichzeitig im Bild':''}</div>`;}
+function markerZeigen(){if(!karte)return;for(const [k,m] of Object.entries(marker)){
+ const f=funde.find(x=>x.bild==k);const sicht=f&&(filter=='alle'||f.gruppe==filter);
+ if(sicht&&!karte.hasLayer(m))m.addTo(karte);if(!sicht&&karte.hasLayer(m))karte.removeLayer(m);}}
+function waehlen(bild){const f=funde.find(x=>x.bild==bild);gewaehlt=bild;liste();
+ if(f&&karte&&f.lat!=null){folgen=false;document.getElementById('folgen').classList.remove('an');
+  karte.flyTo([f.lat,f.lon],Math.max(karte.getZoom(),18),{duration:.8});marker[bild].openPopup();}}
+function liste(){const l=funde.filter(f=>filter=='alle'||f.gruppe==filter);
+ document.getElementById('liste').innerHTML=l.length?l.map(f=>`<div class="fund${f.bild==gewaehlt?' gewaehlt':''}" onclick="waehlen('${f.bild}')">
+  <img src="${bildUrl(f)}" loading="lazy"><div class="info"><div class="kopf">
+  <span class="marke-k ${KURZ[f.gruppe][1]}">${KURZ[f.gruppe][0]}</span><span class="name">${f.name}</span><span class="proz">${pct(f.score)}</span></div>
+  <div class="meta">${f.uhrzeit} · ${f.datum}</div><div class="meta">${koord(f.lat,f.lon)}</div></div>
+  <button class="ikon weg" title="Fund löschen" onclick="fundLoeschen(event,'${f.bild}')">${muell}</button></div>`).join('')
+  :'<div class="nichts">Noch keine Funde.<br>Funde werden automatisch angelegt, sobald eine Person oder ein Tier erkannt wird.</div>';}
+
+async function aktualisieren(){
+ let d;try{d=await (await fetch('/lage'+(flug?'?flug='+encodeURIComponent(flug):''))).json();}catch(e){return;}
+ const archiv=!d.aktuell;document.getElementById('archiv').style.display=archiv?'':'none';
+ document.getElementById('folgen').style.display=archiv?'none':'';
+ // Kopf + Kennzahlen
+ document.getElementById('demo').style.display=d.demo?'':'none';
+ document.getElementById('c-gps').textContent=archiv?'–':d.position?(d.demo?'simuliert':'aktiv'):'nicht verbunden';
+ if(d.cpu!=null){const c=document.getElementById('c-cpu');c.textContent=d.cpu.toFixed(1)+' °C';
+  c.style.color=d.cpu>=80?'var(--alarm)':d.cpu>=70?'var(--warn)':'';}
+ const np=d.funde.filter(f=>f.gruppe=='mensch').length;
+ document.getElementById('c-pers').textContent=np;document.getElementById('chip-pers').classList.toggle('alarm',np>0);
+ document.getElementById('k-funde').textContent=d.funde.length;document.getElementById('k-pers').textContent=np;
+ document.getElementById('k-tiere').textContent=d.funde.filter(f=>f.gruppe=='tier').length;
+ // neue Funde melden
+ const neu=bekannt&&!archiv?d.funde.filter(f=>!bekannt.has(f.bild)):[];
+ if(neu.length){const f=neu[0];toast(`Neuer Fund: ${f.name} (${pct(f.score)}) · ${koord(f.lat,f.lon)}`);}
+ bekannt=new Set(d.funde.map(f=>f.bild));funde=d.funde;liste();
+ if(!karte)return;
+ // Drohne + Spur
+ if(d.position){const p=[d.position[0],d.position[1]];
+  if(!drohne){drohne=L.marker(p,{icon:L.divIcon({className:'',html:'<div class="drohne"></div>',iconSize:[20,20],iconAnchor:[10,10]}),zIndexOffset:1000})
+   .bindTooltip('Drohne').addTo(karte);karte.setView(p,17);} else drohne.setLatLng(p);
+  if(folgen)karte.panTo(p,{animate:true});}
+ linie.setLatLngs(d.spur);
+ if(archiv&&drohne){karte.removeLayer(drohne);drohne=null;}
+ const vorhanden=new Set(d.funde.map(f=>f.bild));
+ for(const b of Object.keys(marker))if(!vorhanden.has(b)){karte.removeLayer(marker[b]);delete marker[b];}
+ // Fund-Marker
+ for(const f of d.funde){if(f.lat==null||marker[f.bild])continue;
+  const gr=f.gruppe=='mensch'?18:14, ist_neu=neu.includes(f);
+  marker[f.bild]=L.marker([f.lat,f.lon],{icon:L.divIcon({className:'',iconSize:[gr,gr],iconAnchor:[gr/2,gr/2],
+   html:`<div class="fundpunkt${ist_neu?' neu':''}" style="width:${gr}px;height:${gr}px;background:${FARBE[f.gruppe]}"></div>`})})
+   .bindPopup(popup(f),{maxWidth:300}).on('click',()=>{gewaehlt=f.bild;liste();});}
+ markerZeigen();
+ if(ersteAnsicht&&(archiv||!d.position)){ersteAnsicht=false;const p=d.funde.filter(f=>f.lat!=null).map(f=>[f.lat,f.lon]).concat(d.spur);
+  if(p.length)karte.fitBounds(p,{padding:[60,60],maxZoom:18});}
+ else if(d.position)ersteAnsicht=false;
+}
+karteStarten();fluegeLaden();aktualisieren();setInterval(aktualisieren,2000);setInterval(fluegeLaden,15000);
+document.addEventListener('keydown',e=>{if(e.key=='Escape'){verwaltungSchliessen();document.getElementById('frage-nein').click();}});
+</script></body></html>

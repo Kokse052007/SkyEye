@@ -1,0 +1,188 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sky Eye – Dateien</title>
+<style>
+:root{--bg:#070c16;--panel:#0b1220;--panel2:#111a2c;--linie:#1e293b;--text:#e2e8f0;--text2:#94a3b8;
+ --akzent:#22d3ee;--ok:#22c55e;--warn:#f59e0b;--alarm:#ef4444;--blau:#3b82f6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{display:flex;align-items:center;gap:14px;padding:12px 22px;background:var(--panel);border-bottom:1px solid var(--linie);position:sticky;top:0;z-index:50}
+.logo{width:22px;height:22px;border:2px solid var(--akzent);border-radius:50%;display:grid;place-items:center}
+.logo:after{content:"";width:7px;height:7px;border-radius:50%;background:var(--akzent)}
+.marke{font-weight:700;font-size:17px;letter-spacing:.04em}
+.unter{color:var(--text2);font-size:12px;letter-spacing:.08em;text-transform:uppercase;padding-left:14px;border-left:1px solid var(--linie)}
+nav{display:flex;gap:4px;margin-left:18px;background:var(--bg);padding:3px;border-radius:8px}
+nav a{color:var(--text2);text-decoration:none;font-weight:600;font-size:13px;padding:6px 14px;border-radius:6px}
+nav a.aktiv{background:var(--panel2);color:var(--text)}
+.chips{margin-left:auto;display:flex;gap:8px}
+.chip{font-size:12px;padding:5px 11px;border:1px solid var(--linie);border-radius:999px;color:var(--text2);white-space:nowrap}
+.chip b{color:var(--text);font-weight:600}
+main{max-width:1600px;margin:auto;padding:20px 22px 40px}
+.leiste{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+.pfad{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600;min-width:0;flex-wrap:wrap}
+.pfad a{color:var(--text2);text-decoration:none;cursor:pointer;padding:4px 8px;border-radius:6px}
+.pfad a:hover{background:var(--panel2);color:var(--text)}
+.pfad a.hier{color:var(--text);cursor:default;background:none}
+.pfad .sep{color:#475569}
+.rechts{margin-left:auto;display:flex;gap:8px;align-items:center}
+.filter{display:flex;gap:4px;background:var(--panel);border:1px solid var(--linie);padding:3px;border-radius:8px}
+.filter button{border:0;background:none;color:var(--text2);font:600 12px Inter,-apple-system,sans-serif;padding:6px 12px;border-radius:6px;cursor:pointer}
+.filter button.aktiv{background:var(--panel2);color:var(--text)}
+.btn{height:34px;padding:0 14px;border-radius:8px;border:1px solid var(--linie);background:var(--panel2);color:var(--text);font:600 13px Inter,-apple-system,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:7px;text-decoration:none}
+.btn:hover{border-color:#334155}
+.btn svg{width:15px;height:15px}
+.btn.gefahr{background:var(--alarm);border-color:var(--alarm);color:#fff}
+.abschnitt{font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--text2);margin:22px 0 12px;display:flex;gap:10px;align-items:center}
+.abschnitt span{font-weight:500;letter-spacing:0;text-transform:none;color:#64748b}
+.raster{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.karte{background:var(--panel);border:1px solid var(--linie);border-radius:10px;overflow:hidden;cursor:pointer;transition:.15s;position:relative}
+.karte:hover{border-color:#334155;transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.bildfeld{aspect-ratio:16/10;background:#050a14;position:relative;overflow:hidden}
+.bildfeld img{width:100%;height:100%;object-fit:cover;display:block}
+.mosaik{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;height:100%}
+.mosaik img{width:100%;height:100%;object-fit:cover}
+.ordnersymbol{position:absolute;inset:0;display:grid;place-items:center;color:#334155}
+.ordnersymbol svg{width:64px;height:64px}
+.ordnerlasche{position:absolute;left:10px;top:10px;display:flex;align-items:center;gap:6px;background:rgba(11,18,32,.88);border:1px solid var(--linie);
+ border-radius:6px;padding:4px 8px;font-size:11px;font-weight:600;color:var(--text)}
+.ordnerlasche svg{width:13px;height:13px;color:var(--akzent)}
+.laeuft{position:absolute;right:10px;top:10px;font-size:10px;font-weight:700;letter-spacing:.06em;padding:3px 7px;border-radius:4px;background:var(--ok);color:#04150a}
+.play{position:absolute;inset:0;display:grid;place-items:center}
+.play div{width:44px;height:44px;border-radius:50%;background:rgba(11,18,32,.75);border:1px solid rgba(255,255,255,.25);display:grid;place-items:center}
+.play svg{width:18px;height:18px;margin-left:3px;color:#fff}
+.typ{position:absolute;left:10px;bottom:10px;font-size:10px;font-weight:700;letter-spacing:.06em;padding:3px 7px;border-radius:4px;color:#fff}
+.typ.bild{background:rgba(59,130,246,.9)}.typ.video{background:rgba(239,68,68,.9)}.typ.fund{background:rgba(34,197,94,.9)}
+.info{padding:11px 13px}
+.info b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.info span{display:block;color:var(--text2);font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aktionen{position:absolute;right:8px;bottom:62px;display:flex;gap:6px;opacity:0;transition:.15s}
+.karte:hover .aktionen{opacity:1}
+.ik{width:30px;height:30px;border-radius:7px;border:1px solid var(--linie);background:rgba(11,18,32,.92);color:var(--text);display:grid;place-items:center;cursor:pointer}
+.ik:hover{border-color:var(--akzent);color:var(--akzent)}
+.ik.weg:hover{border-color:var(--alarm);color:var(--alarm)}
+.ik svg{width:15px;height:15px}
+.leer{padding:60px 20px;text-align:center;color:var(--text2);border:1px dashed var(--linie);border-radius:10px}
+/* Betrachter */
+.schleier{position:fixed;inset:0;background:rgba(2,6,15,.86);backdrop-filter:blur(4px);display:none;z-index:2000}
+.schleier.offen{display:flex;flex-direction:column}
+.bkopf{display:flex;align-items:center;gap:12px;padding:14px 22px;border-bottom:1px solid var(--linie);background:var(--panel)}
+.bkopf .titel b{display:block}.bkopf .titel span{color:var(--text2);font-size:12px}
+.bkopf .rechts{display:flex;gap:8px}
+.bmitte{flex:1;display:flex;align-items:center;justify-content:center;position:relative;min-height:0;padding:20px 70px}
+.bmitte img,.bmitte video{max-width:100%;max-height:100%;border-radius:6px;box-shadow:0 20px 60px rgba(0,0,0,.6);background:#000}
+.pfeil{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:1px solid var(--linie);background:rgba(11,18,32,.9);color:var(--text);cursor:pointer;display:grid;place-items:center}
+.pfeil:hover{border-color:var(--akzent);color:var(--akzent)}
+.pfeil svg{width:18px;height:18px}
+.pfeil.l{left:16px}.pfeil.r{right:16px}
+.hinweis{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);color:var(--text2);font-size:12px;background:rgba(11,18,32,.9);padding:6px 12px;border-radius:6px;display:none}
+#frage{z-index:2100;align-items:center;justify-content:center}
+.dialog{background:var(--panel);border:1px solid var(--linie);border-radius:12px;width:min(440px,92vw);padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.dialog h3{margin:0 0 8px;font-size:16px}.dialog p{margin:0 0 20px;color:var(--text2)}
+.dialog .knoepfe{display:flex;justify-content:flex-end;gap:10px}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;transition:.25s;z-index:3000;
+ background:var(--panel2);border:1px solid var(--linie);border-left:3px solid var(--akzent);padding:11px 18px;border-radius:8px;font-size:13px}
+#toast.zeigen{opacity:1;transform:translateX(-50%)}
+</style></head><body>
+<header>
+ <div class="logo"></div><div class="marke">SKY EYE</div><div class="unter">Bodenstation · Dateien</div>
+ <nav><a href="/">Live</a><a href="/karte">Einsatzkarte</a><a class="aktiv" href="/dateien">Dateien</a></nav>
+ <div class="chips"><div class="chip">Belegt <b id="belegt">–</b></div><div class="chip">Frei auf dem Pi <b id="frei">–</b></div></div>
+</header>
+<main>
+ <div class="leiste">
+  <div class="pfad" id="pfad"></div>
+  <div class="rechts">
+   <div class="filter" id="filter"><button class="aktiv" data-f="alle">Alle</button><button data-f="bild">Fotos</button><button data-f="video">Videos</button></div>
+   <button class="btn" onclick="laden()" title="Aktualisieren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Aktualisieren</button>
+  </div>
+ </div>
+ <div id="inhalt"></div>
+</main>
+<div class="schleier" id="betrachter">
+ <div class="bkopf"><div class="titel"><b id="b-name"></b><span id="b-meta"></span></div>
+  <div class="rechts"><a class="btn" id="b-dl">
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Herunterladen</a>
+   <button class="btn" onclick="aktuellLoeschen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Löschen</button>
+   <button class="btn" onclick="schliessen()">Schließen</button></div></div>
+ <div class="bmitte" id="b-mitte">
+  <button class="pfeil l" onclick="blaettern(-1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div id="b-medien" style="display:contents"></div>
+  <button class="pfeil r" onclick="blaettern(1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 5l7 7-7 7"/></svg></button>
+  <div class="hinweis" id="b-hinweis">Dieses Video kann der Browser nicht abspielen – bitte herunterladen und z. B. mit VLC öffnen.</div>
+ </div>
+</div>
+<div class="schleier" id="frage"><div class="dialog"><h3 id="frage-t"></h3><p id="frage-x"></p>
+ <div class="knoepfe"><button class="btn" id="frage-nein">Abbrechen</button><button class="btn gefahr" id="frage-ja">Löschen</button></div></div></div>
+<div id="toast"></div>
+<script>
+const I={
+ ordner:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+ dl:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>',
+ weg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',
+ play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>'};
+let pfad='', daten=null, filter='alle', liste=[], index=-1;
+const enc=p=>p.split('/').map(encodeURIComponent).join('/');
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(t){if(!t)return;const e=document.getElementById('toast');e.textContent=t;e.classList.add('zeigen');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('zeigen'),2800);}
+function bestaetigen(t,x){return new Promise(ok=>{const s=document.getElementById('frage');
+ document.getElementById('frage-t').textContent=t;document.getElementById('frage-x').textContent=x;s.classList.add('offen');
+ const f=w=>{s.classList.remove('offen');ok(w);};document.getElementById('frage-ja').onclick=()=>f(true);document.getElementById('frage-nein').onclick=()=>f(false);});}
+
+function oeffnenPfad(p){pfad=p;history.replaceState(null,'','/dateien'+(p?'?pfad='+encodeURIComponent(p):''));laden();}
+async function laden(){
+ const r=await fetch('/api/ordner'+(pfad?'?pfad='+encodeURIComponent(pfad):''),{cache:'no-store'});
+ if(!r.ok){pfad='';return laden();}
+ daten=await r.json();document.getElementById('belegt').textContent=daten.speicher;document.getElementById('frei').textContent=daten.frei;
+ zeichnen();}
+function anzeigename(o){return o.titel||o.name;}
+function pfadleiste(){const teile=pfad?pfad.split('/'):[];let html=`<a onclick="oeffnenPfad('')" class="${teile.length?'':'hier'}">Aufnahmen</a>`;
+ teile.forEach((t,i)=>{const p=teile.slice(0,i+1).join('/');const n=/^Flug_/.test(t)?t.replace('Flug_','Flug '):t=='funde'?'Funde':t;
+  html+=`<span class="sep">/</span><a class="${i==teile.length-1?'hier':''}" onclick="oeffnenPfad('${esc(p)}')">${esc(n)}</a>`;});
+ document.getElementById('pfad').innerHTML=html;}
+function ordnerKarte(o){
+ const v=o.vorschau;let bild;
+ if(v.length>=4)bild=`<div class="mosaik">${v.map(p=>`<img src="/vorschau/${enc(p)}" loading="lazy">`).join('')}</div>`;
+ else if(v.length)bild=`<img src="/vorschau/${enc(v[0])}" loading="lazy">`;
+ else bild=`<div class="ordnersymbol">${I.ordner}</div>`;
+ return `<div class="karte" onclick="oeffnenPfad('${esc(o.pfad)}')"><div class="bildfeld">${bild}
+  <div class="ordnerlasche">${I.ordner}${o.name=='funde'?'Funde':'Ordner'}</div>${o.aktuell?'<div class="laeuft">LÄUFT</div>':''}</div>
+  ${o.aktuell?'':`<div class="aktionen"><div class="ik weg" title="Ordner löschen" onclick="loeschen(event,'${esc(o.pfad)}',true)">${I.weg}</div></div>`}
+  <div class="info"><b>${esc(anzeigename(o))}</b><span>${o.anzahl} Dateien · ${o.groesse}</span><span>${esc(o.name)}</span></div></div>`;}
+function dateiKarte(d,i){
+ const fund=/^fund_/.test(d.name), typ=d.typ=='video'?['video','VIDEO']:fund?['fund','FUND']:['bild','FOTO'];
+ return `<div class="karte" onclick="zeigen(${i})"><div class="bildfeld"><img src="/vorschau/${enc(d.pfad)}" loading="lazy">
+  ${d.typ=='video'?`<div class="play"><div>${I.play}</div></div>`:''}<div class="typ ${typ[0]}">${typ[1]}</div></div>
+  <div class="aktionen"><a class="ik" title="Herunterladen" href="/datei/${enc(d.pfad)}?download=1" onclick="event.stopPropagation()">${I.dl}</a>
+  <div class="ik weg" title="Löschen" onclick="loeschen(event,'${esc(d.pfad)}',false)">${I.weg}</div></div>
+  <div class="info"><b>${esc(d.name)}</b><span>${d.datum} · ${d.groesse}</span></div></div>`;}
+function zeichnen(){
+ pfadleiste();
+ liste=daten.dateien.filter(d=>filter=='alle'||d.typ==filter);
+ let html='';
+ if(daten.ordner.length)html+=`<div class="abschnitt">${pfad?'Ordner':'Flüge'} <span>${daten.ordner.length}</span></div><div class="raster">${daten.ordner.map(ordnerKarte).join('')}</div>`;
+ if(liste.length)html+=`<div class="abschnitt">${pfad?'Dateien':'Ältere Aufnahmen (ohne Flug)'} <span>${liste.length}</span></div><div class="raster">${liste.map(dateiKarte).join('')}</div>`;
+ if(!html)html='<div class="leer">Dieser Ordner ist leer.</div>';
+ document.getElementById('inhalt').innerHTML=html;}
+function zeigen(i){index=i;const d=liste[i];if(!d)return;
+ document.getElementById('b-name').textContent=d.name;document.getElementById('b-meta').textContent=`${d.datum} · ${d.groesse}`;
+ document.getElementById('b-dl').href=`/datei/${enc(d.pfad)}?download=1`;
+ const m=document.getElementById('b-medien'), h=document.getElementById('b-hinweis');h.style.display='none';
+ if(d.typ=='video'){m.innerHTML=`<video src="/datei/${enc(d.pfad)}" controls autoplay playsinline></video>`;
+  m.querySelector('video').onerror=()=>h.style.display='block';}
+ else m.innerHTML=`<img src="/datei/${enc(d.pfad)}">`;
+ document.getElementById('betrachter').classList.add('offen');}
+function schliessen(){document.getElementById('betrachter').classList.remove('offen');document.getElementById('b-medien').innerHTML='';}
+function blaettern(r){if(!liste.length)return;zeigen((index+r+liste.length)%liste.length);}
+async function loeschen(ev,p,istOrdner){if(ev)ev.stopPropagation();
+ const name=p.split('/').pop();
+ if(!await bestaetigen(istOrdner?'Ordner löschen?':'Datei löschen?',istOrdner?`Der Ordner „${name}“ wird mit allen Fotos, Videos und Funden endgültig vom Pi gelöscht.`:`„${name}“ wird endgültig vom Pi gelöscht.`))return false;
+ const r=await fetch('/api/loeschen?pfad='+encodeURIComponent(p),{method:'POST',cache:'no-store'});
+ const d=await r.json().catch(()=>({fehler:'Löschen fehlgeschlagen ('+r.status+')'}));toast(d.meldung||d.fehler);await laden();return !d.fehler;}
+async function aktuellLoeschen(){const d=liste[index];if(!d)return;
+ if(await loeschen(null,d.pfad,false)){if(!liste.length)schliessen();else zeigen(Math.min(index,liste.length-1));}}
+document.getElementById('filter').onclick=e=>{const b=e.target.closest('button');if(!b)return;filter=b.dataset.f;
+ document.querySelectorAll('#filter button').forEach(x=>x.classList.toggle('aktiv',x==b));zeichnen();};
+document.addEventListener('keydown',e=>{if(!document.getElementById('betrachter').classList.contains('offen'))return;
+ if(e.key=='Escape')schliessen();if(e.key=='ArrowLeft')blaettern(-1);if(e.key=='ArrowRight')blaettern(1);});
+pfad=new URLSearchParams(location.search).get('pfad')||'';laden();
+</script></body></html>
