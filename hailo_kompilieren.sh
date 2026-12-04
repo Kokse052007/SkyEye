@@ -24,22 +24,32 @@ set -e
 MODELL_ONNX="skyeye_luftbild.onnx"
 KLASSEN=2                         # Mensch, Fahrzeug  (muss zur Klassenliste passen)
 ZIEL="skyeye_luftbild.hef"
+# Ohne NVIDIA-Grafikkarte (z. B. Mac) dauert --performance viele Stunden.
+# Schnell (Standard):        bash hailo_kompilieren.sh
+# Maximale Geschwindigkeit:  bash hailo_kompilieren.sh performance
+EXTRA=""
+[ "$1" = "performance" ] && EXTRA="--performance"
 
 command -v hailomz >/dev/null || { echo "FEHLER: hailomz fehlt – läuft das im Hailo-Docker-Container?"; exit 1; }
 [ -f "$MODELL_ONNX" ] || { echo "FEHLER: $MODELL_ONNX nicht gefunden"; exit 1; }
 [ -f kalibrierung.zip ] || { echo "FEHLER: kalibrierung.zip nicht gefunden"; exit 1; }
 
 echo "== Kalibrierbilder entpacken =="
-rm -rf kalibrierung && mkdir kalibrierung && (cd kalibrierung && unzip -q ../kalibrierung.zip)
+rm -rf kalibrierung yolov8s.har && mkdir kalibrierung && (cd kalibrierung && unzip -q ../kalibrierung.zip)
 echo "   $(ls kalibrierung | wc -l) Bilder"
 
-echo "== Kompilieren für Hailo-8 (dauert 20–60 Minuten) =="
+echo "== Kompilieren für Hailo-8 (dauert ca. 30–90 Minuten) =="
 hailomz compile yolov8s \
     --ckpt "$MODELL_ONNX" \
     --hw-arch hailo8 \
     --calib-path kalibrierung/ \
     --classes "$KLASSEN" \
-    --performance
+    --start-node-names images \
+    --end-node-names /model.22/cv2.0/cv2.0.2/Conv /model.22/cv3.0/cv3.0.2/Conv \
+                     /model.22/cv2.1/cv2.1.2/Conv /model.22/cv3.1/cv3.1.2/Conv \
+                     /model.22/cv2.2/cv2.2.2/Conv /model.22/cv3.2/cv3.2.2/Conv \
+    $EXTRA 2>&1 | tee kompilieren_log.txt
+[ "${PIPESTATUS[0]}" = "0" ] || { echo; echo "FEHLER beim Kompilieren – Details in kompilieren_log.txt"; exit 1; }
 
 mv yolov8s.hef "$ZIEL"
 echo

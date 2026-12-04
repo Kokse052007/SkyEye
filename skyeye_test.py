@@ -20,6 +20,7 @@ Beenden mit Ctrl+C im Terminal.
 """
 
 import argparse
+import contextlib
 import json
 import re
 import shutil
@@ -1476,6 +1477,10 @@ ZIELKLASSEN = {
     19: ("Kuh", "tier"),
     21: ("Baer", "tier"),
 }
+STANDARD_MODELL = MODELL                  # YOLOv8s (COCO) – kennt auch Tiere
+STANDARD_KLASSEN = dict(ZIELKLASSEN)
+tier_hailo = None                         # zweites Modell nur für Tiere (Kombi-Modus)
+KOMBI_UEBERLAPPUNG = 0.30                 # ab dieser IoU gilt ein "Fahrzeug" als dasselbe Objekt wie ein Tier
 FARBEN = {"mensch": (0, 0, 255), "fahrzeug": (255, 120, 0), "tier": (0, 200, 0)}  # BGR
 REAKTION = {"mensch": "PERSON GEFUNDEN", "fahrzeug": "Fahrzeug erkannt", "tier": "Tier erkannt"}
 
@@ -1606,17 +1611,41 @@ def rassen_ergaenzen(bild, erkennungen):
     return neu
 
 
-def auswerten(ausgabe, breite, hoehe, schwelle):
+def auswerten(ausgabe, breite, hoehe, schwelle, klassen=None, nur_gruppe=None):
+    klassen = ZIELKLASSEN if klassen is None else klassen
     ergebnis = []
     for klassen_id, detektionen in enumerate(ausgabe):
-        if klassen_id not in ZIELKLASSEN:
+        if klassen_id not in klassen:
             continue
-        name, gruppe = ZIELKLASSEN[klassen_id]
+        name, gruppe = klassen[klassen_id]
+        if nur_gruppe and gruppe != nur_gruppe:
+            continue
         for y0, x0, y1, x1, score in detektionen:
             if score >= schwelle:
                 ergebnis.append((name, gruppe, float(score),
                                  (int(x0 * breite), int(y0 * hoehe), int(x1 * breite), int(y1 * hoehe))))
     return ergebnis
+
+
+def _starten(modell, eingabe):
+    """Inferenz starten; mit run_async laufen zwei Modelle parallel auf dem Hailo."""
+    eingabe = np.ascontiguousarray(eingabe)
+    if hasattr(modell, "run_async"):
+        return modell.run_async(eingabe)
+    return modell.run(eingabe)                     # ältere picamera2-Version: direkt rechnen
+
+
+def _ergebnis(auftrag):
+    return auftrag.result() if hasattr(auftrag, "result") else auftrag
+
+
+def kombinieren(haupt, tiere):
+    """Kombi-Modus: Menschen/Fahrzeuge aus dem Luftbild-Modell, Tiere aus dem Standardmodell.
+    Ein "Fahrzeug", das an derselben Stelle wie ein Tier liegt, ist in Wahrheit das Tier
+    (das Luftbild-Modell kennt keine Tiere und ordnet sie dem ähnlichsten Begriff zu)."""
+    behalten = [e for e in haupt
+                if not (e[1] == "fahrzeug" and any(_iou(e[3], t[3]) >= KOMBI_UEBERLAPPUNG for t in tiere))]
+    return behalten + tiere
 
 
 # ---------------------------------------------------------------------------
@@ -1909,6 +1938,8 @@ def main():
                     help="Videodatei endlos wiederholen (für Vorführungen)")
     ap.add_argument("--modell", help="Eigenes nachtrainiertes Modell (.hef), z. B. skyeye_luftbild.hef")
     ap.add_argument("--klassen", help="Klassenliste zum eigenen Modell (.json), z. B. skyeye_luftbild_klassen.json")
+    ap.add_argument("--ohne-tiermodell", action="store_true",
+                    help="Bei --modell NICHT zusätzlich das Standardmodell für Tiere laden")
     ap.add_argument("--keine-farben", action="store_true", help="Farberkennung ausschalten")
     ap.add_argument("--osd", metavar="PORT",
                     help="Funde in der DJI-Brille melden, über den FC (z. B. /dev/ttyAMA0)")
@@ -1939,6 +1970,8 @@ def main():
         klassen = json.loads(Path(args.klassen).read_text())      # [["Mensch","mensch"], ["Fahrzeug","fahrzeug"], ...]
         ZIELKLASSEN = {i: (n, g) for i, (n, g) in enumerate(klassen)}
         print(f"Eigenes Modell: {MODELL} mit {len(ZIELKLASSEN)} Klassen: {', '.join(n for n, _ in klassen)}")
+    kombi = (bool(args.modell) and not args.ohne_tiermodell
+             and "tier" not in {g for _, g in ZIELKLASSEN.values()} and Path(STANDARD_MODELL).is_file())
     global osd, osd_gruppen
     osd_gruppen = {g.strip() for g in args.osd_gruppen.split(",") if g.strip()}
     fund_gruppen |= osd_gruppen                                  # OSD-Gruppen müssen auch Funde sein
@@ -1951,8 +1984,19 @@ def main():
     quelle = int(args.quelle) if args.quelle.isdigit() else args.quelle
     ist_foto = isinstance(quelle, str) and quelle.lower().endswith((".jpg", ".jpeg", ".png"))
 
-    with Hailo(MODELL) as hailo:
+    with contextlib.ExitStack() as stapel:
+        hailo = stapel.enter_context(Hailo(MODELL))
         mh, mb, _ = hailo.get_input_shape()
+        global tier_hailo
+        if kombi:
+            try:
+                tier_hailo = stapel.enter_context(Hailo(STANDARD_MODELL))
+                th, tb, _ = tier_hailo.get_input_shape()
+                MODELL_NAME = Path(MODELL).stem + " + YOLOv8s · Hailo-8"
+                print("Kombi-Modus: Menschen/Fahrzeuge aus dem eigenen Modell, Tiere aus dem Standardmodell")
+            except Exception as fehler:
+                tier_hailo = None
+                print(f"Tiermodell konnte nicht zusätzlich geladen werden ({fehler}) – nur {Path(MODELL).stem}")
 
         pi_kamera = None
         if quelle == "pi":
@@ -2015,8 +2059,16 @@ def main():
             if bild.shape[1] > 1280:                               # große Videos verkleinern (schneller)
                 bild = cv2.resize(bild, (1280, round(bild.shape[0] * 1280 / bild.shape[1])))
             h, w = bild.shape[:2]
-            eingabe = cv2.cvtColor(cv2.resize(bild, (mb, mh)), cv2.COLOR_BGR2RGB)
-            erkennungen = auswerten(hailo.run(np.ascontiguousarray(eingabe)), w, h, args.threshold)
+            rgb = cv2.cvtColor(bild, cv2.COLOR_BGR2RGB)
+            auftrag = _starten(hailo, cv2.resize(rgb, (mb, mh)))
+            tier_auftrag = None
+            if tier_hailo is not None:                             # beide Modelle rechnen gleichzeitig
+                tier_auftrag = _starten(tier_hailo, cv2.resize(rgb, (tb, th)))
+            erkennungen = auswerten(_ergebnis(auftrag), w, h, args.threshold)
+            if tier_auftrag is not None:
+                tiere = auswerten(_ergebnis(tier_auftrag), w, h, args.threshold,
+                                  klassen=STANDARD_KLASSEN, nur_gruppe="tier")
+                erkennungen = kombinieren(erkennungen, tiere)
             erkennungen = rassen_ergaenzen(bild, erkennungen)
 
             jetzt = time.time()

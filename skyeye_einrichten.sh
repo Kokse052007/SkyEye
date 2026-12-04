@@ -19,7 +19,7 @@ QUELLE="pi"                    # pi = Kamera am Flachbandkabel (Global Shutter C
 OSD_PORT="/dev/ttyAMA0"        # UART an GPIO14/15 -> Flight Controller
 OSD_GRUPPEN="tier"             # was in der DJI-Brille erscheint: tier / mensch / fahrzeug
 FUNDE="mensch,tier"            # was als Fund gespeichert wird
-EIGENES_MODELL=""              # leer = Standard-YOLO (mit Tieren); z. B. "skyeye_luftbild" = Luftbild-Modell
+EIGENES_MODELL=""              # leer = Standard-YOLO; "skyeye_luftbild" = Luftbild-Modell + Standardmodell für Tiere (Kombi)
 # ------------------------------------------------------------------------------
 
 if [ ! -f "$PROGRAMM" ]; then
