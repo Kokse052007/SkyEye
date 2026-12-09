@@ -1700,6 +1700,17 @@ def kombinieren(haupt, tiere):
     return behalten + tiere
 
 
+_fps_ruhig = {"zeit": 0.0, "wert": 0.0}
+
+
+def fps_anzeige():
+    """Bildrate für die Anzeige: nur zweimal pro Sekunde aktualisiert, damit die Zahl nicht flackert."""
+    jetzt = time.time()
+    if jetzt - _fps_ruhig["zeit"] >= 0.5:
+        _fps_ruhig.update(zeit=jetzt, wert=aktuelle_fps)
+    return _fps_ruhig["wert"]
+
+
 # ---------------------------------------------------------------------------
 # Temperatur und Lüfter (Werte werden höchstens 1x pro Sekunde gelesen)
 # ---------------------------------------------------------------------------
@@ -1917,20 +1928,22 @@ def zeichnen(bild, erkennungen, fps):
 
     # --- Fußleiste (Telemetrie) -------------------------------------------
     def fussleiste(d):
+        # Jedes Feld hat eine FESTE Breite (nach dem längsten möglichen Wert), damit nichts wackelt,
+        # wenn sich Bildrate, Temperatur oder Lüfter ändern.
         felder = []
         if cpu is not None:
             f = FARBE["alarm"] if cpu >= 80 else FARBE["warn"] if cpu >= 70 else FARBE["text"]
-            felder.append(("CPU-TEMPERATUR", f"{cpu:.1f} °C", f))
+            felder.append(("CPU-TEMPERATUR", f"{cpu:.1f} °C", f, "88.8 °C"))
         if luefter is not None:
-            felder.append(("LÜFTER", f"{luefter} %", FARBE["text"]))
-        felder += [("BILDRATE", f"{fps:.0f} FPS", FARBE["text"]),
-                   ("MODELL", MODELL_NAME, FARBE["text"]),
-                   ("SCHWELLE", f"{anzeige_schwelle:.0%}", FARBE["text"])]
+            felder.append(("LÜFTER", f"{luefter} %", FARBE["text"], "100 %"))
+        felder += [("BILDRATE", f"{fps_anzeige():.0f} FPS", FARBE["text"], "888 FPS"),
+                   ("MODELL", MODELL_NAME, FARBE["text"], MODELL_NAME),
+                   ("SCHWELLE", f"{anzeige_schwelle:.0%}", FARBE["text"], "100%")]
         x = 18
-        for titel, wert, farbe in felder:
+        for titel, wert, farbe, muster in felder:
             d.text((x, 9), titel, font=S["klein"], fill=FARBE["text2"])
             d.text((x, 23), wert, font=S["wert"], fill=farbe)
-            x += max(S["wert"].getlength(wert), S["klein"].getlength(titel)) + 30
+            x += max(S["wert"].getlength(muster), S["wert"].getlength(wert), S["klein"].getlength(titel)) + 30
             d.line((x - 15, 12, x - 15, 38), fill=(55, 65, 85), width=1)
         # Rechts: Zähler je Gruppe
         x = w - 18
