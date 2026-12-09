@@ -127,7 +127,7 @@ tr:hover td{background:#0f1830}
 <main>
  <section class="karte">
   <div class="kopf"><div class="titel">Live-Übertragung</div><div class="live">LIVE</div></div>
-  <img class="video" data-live src="/stream" alt="Live-Bild">
+  <img class="video" data-live alt="Live-Bild">
   <div class="steuerung">
    <button class="knopf primaer" onclick="foto()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
@@ -182,15 +182,20 @@ async function status(){try{const d=await (await fetch('/temperatur')).json();
 laden();status();setInterval(status,2000);setInterval(laden,10000);
 </script>
 <script>
-/* Live-Stream sauber trennen/neu verbinden (Tab-Wechsel, Zurück-Taste, Verbindungsabbruch) */
+/* Live-Stream: genau eine Verbindung pro Bild; beim Verlassen wirklich trennen (Safari), beim Zurückkommen neu */
 (function(){
+ const LEER='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+ let verbunden=false;
  function bilder(){return document.querySelectorAll('img[data-live]');}
- function verbinden(){bilder().forEach(b=>{b.src='/stream?t='+Date.now();});}
- function trennen(){bilder().forEach(b=>{b.removeAttribute('src');});}
+ function verbinden(){if(verbunden||document.hidden)return;verbunden=true;
+  bilder().forEach(b=>{b.src='/stream?t='+Date.now();});}
+ function trennen(){verbunden=false;bilder().forEach(b=>{b.src=LEER;});}
  document.addEventListener('visibilitychange',()=>{document.hidden?trennen():verbinden();});
  window.addEventListener('pagehide',trennen);
  window.addEventListener('pageshow',verbinden);
- bilder().forEach(b=>b.addEventListener('error',()=>setTimeout(()=>{if(!document.hidden)b.src='/stream?t='+Date.now();},2000)));
+ bilder().forEach(b=>b.addEventListener('error',()=>{if(!verbunden)return;
+  setTimeout(()=>{if(verbunden&&!document.hidden)b.src='/stream?t='+Date.now();},2000);}));
+ verbinden();
 })();
 </script></body></html>""".encode("utf-8")
 
@@ -337,7 +342,7 @@ aside{background:var(--panel);border-left:1px solid var(--linie);display:flex;fl
  <aside>
   <div class="abschnitt">
    <div class="titel">Live-Bild <span class="live">LIVE</span></div>
-   <img class="mini" data-live src="/stream" alt="Live">
+   <img class="mini" data-live alt="Live">
    <div class="kennzahlen">
     <div class="zahl"><span>Funde</span><b id="k-funde">0</b></div>
     <div class="zahl"><span>Personen</span><b id="k-pers" style="color:var(--alarm)">0</b></div>
@@ -491,15 +496,20 @@ karteStarten();fluegeLaden();aktualisieren();setInterval(aktualisieren,2000);set
 document.addEventListener('keydown',e=>{if(e.key=='Escape'){verwaltungSchliessen();document.getElementById('frage-nein').click();}});
 </script>
 <script>
-/* Live-Stream sauber trennen/neu verbinden (Tab-Wechsel, Zurück-Taste, Verbindungsabbruch) */
+/* Live-Stream: genau eine Verbindung pro Bild; beim Verlassen wirklich trennen (Safari), beim Zurückkommen neu */
 (function(){
+ const LEER='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+ let verbunden=false;
  function bilder(){return document.querySelectorAll('img[data-live]');}
- function verbinden(){bilder().forEach(b=>{b.src='/stream?t='+Date.now();});}
- function trennen(){bilder().forEach(b=>{b.removeAttribute('src');});}
+ function verbinden(){if(verbunden||document.hidden)return;verbunden=true;
+  bilder().forEach(b=>{b.src='/stream?t='+Date.now();});}
+ function trennen(){verbunden=false;bilder().forEach(b=>{b.src=LEER;});}
  document.addEventListener('visibilitychange',()=>{document.hidden?trennen():verbinden();});
  window.addEventListener('pagehide',trennen);
  window.addEventListener('pageshow',verbinden);
- bilder().forEach(b=>b.addEventListener('error',()=>setTimeout(()=>{if(!document.hidden)b.src='/stream?t='+Date.now();},2000)));
+ bilder().forEach(b=>b.addEventListener('error',()=>{if(!verbunden)return;
+  setTimeout(()=>{if(verbunden&&!document.hidden)b.src='/stream?t='+Date.now();},2000);}));
+ verbinden();
 })();
 </script></body></html>
 """.encode("utf-8")
@@ -1161,6 +1171,11 @@ def vorschau_bild(p):
     return _vorschau_cache[schluessel]
 
 
+STREAMS_PRO_GERAET = 2          # z. B. Live-Seite und Einsatzkarte nebeneinander
+stream_kunden = {}              # IP -> offene Live-Streams (älteste zuerst)
+stream_sperre = threading.Lock()
+
+
 class WebHandler(BaseHTTPRequestHandler):
     def _datei_senden(self, pfad, herunterladen=False):
         """Sendet eine Datei; unterstützt Range-Anfragen (Safari braucht das für Videos)."""
@@ -1456,12 +1471,19 @@ class WebHandler(BaseHTTPRequestHandler):
             self.wfile.write(daten)
         elif self.path.split("?")[0] == "/stream":
             self.connection.settimeout(5)                 # tote Verbindungen nach 5 s freigeben
+            ende = threading.Event()
+            ip = self.client_address[0]
+            with stream_sperre:
+                liste = stream_kunden.setdefault(ip, [])
+                liste.append(ende)
+                while len(liste) > STREAMS_PRO_GERAET:    # alte, vergessene Streams dieses Geräts beenden
+                    liste.pop(0).set()
             self.send_response(200)
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
             self.end_headers()
             try:
-                while True:
+                while not ende.is_set():
                     with ausgabe_sperre:
                         jpg = ausgabe_jpg
                     if jpg is not None:
@@ -1471,6 +1493,10 @@ class WebHandler(BaseHTTPRequestHandler):
                     time.sleep(1 / 25)
             except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
                 pass
+            finally:
+                with stream_sperre:
+                    if ende in stream_kunden.get(ip, []):
+                        stream_kunden[ip].remove(ende)
         else:
             self.send_error(404)
 
