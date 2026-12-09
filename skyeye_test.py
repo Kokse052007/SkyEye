@@ -127,7 +127,7 @@ tr:hover td{background:#0f1830}
 <main>
  <section class="karte">
   <div class="kopf"><div class="titel">Live-Übertragung</div><div class="live">LIVE</div></div>
-  <img class="video" src="/stream" alt="Live-Bild">
+  <img class="video" data-live src="/stream" alt="Live-Bild">
   <div class="steuerung">
    <button class="knopf primaer" onclick="foto()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
@@ -180,6 +180,18 @@ async function status(){try{const d=await (await fetch('/temperatur')).json();
  if(d.luefter!=null)document.getElementById('luefter').textContent=d.luefter+' %';
  document.getElementById('gps').textContent=d.gps?'aktiv':'nicht verbunden';}catch(e){}}
 laden();status();setInterval(status,2000);setInterval(laden,10000);
+</script>
+<script>
+/* Live-Stream sauber trennen/neu verbinden (Tab-Wechsel, Zurück-Taste, Verbindungsabbruch) */
+(function(){
+ function bilder(){return document.querySelectorAll('img[data-live]');}
+ function verbinden(){bilder().forEach(b=>{b.src='/stream?t='+Date.now();});}
+ function trennen(){bilder().forEach(b=>{b.removeAttribute('src');});}
+ document.addEventListener('visibilitychange',()=>{document.hidden?trennen():verbinden();});
+ window.addEventListener('pagehide',trennen);
+ window.addEventListener('pageshow',verbinden);
+ bilder().forEach(b=>b.addEventListener('error',()=>setTimeout(()=>{if(!document.hidden)b.src='/stream?t='+Date.now();},2000)));
+})();
 </script></body></html>""".encode("utf-8")
 
 KARTE = """<!doctype html><html lang="de"><head><meta charset="utf-8">
@@ -325,7 +337,7 @@ aside{background:var(--panel);border-left:1px solid var(--linie);display:flex;fl
  <aside>
   <div class="abschnitt">
    <div class="titel">Live-Bild <span class="live">LIVE</span></div>
-   <img class="mini" src="/stream" alt="Live">
+   <img class="mini" data-live src="/stream" alt="Live">
    <div class="kennzahlen">
     <div class="zahl"><span>Funde</span><b id="k-funde">0</b></div>
     <div class="zahl"><span>Personen</span><b id="k-pers" style="color:var(--alarm)">0</b></div>
@@ -477,6 +489,18 @@ async function aktualisieren(){
 }
 karteStarten();fluegeLaden();aktualisieren();setInterval(aktualisieren,2000);setInterval(fluegeLaden,15000);
 document.addEventListener('keydown',e=>{if(e.key=='Escape'){verwaltungSchliessen();document.getElementById('frage-nein').click();}});
+</script>
+<script>
+/* Live-Stream sauber trennen/neu verbinden (Tab-Wechsel, Zurück-Taste, Verbindungsabbruch) */
+(function(){
+ function bilder(){return document.querySelectorAll('img[data-live]');}
+ function verbinden(){bilder().forEach(b=>{b.src='/stream?t='+Date.now();});}
+ function trennen(){bilder().forEach(b=>{b.removeAttribute('src');});}
+ document.addEventListener('visibilitychange',()=>{document.hidden?trennen():verbinden();});
+ window.addEventListener('pagehide',trennen);
+ window.addEventListener('pageshow',verbinden);
+ bilder().forEach(b=>b.addEventListener('error',()=>setTimeout(()=>{if(!document.hidden)b.src='/stream?t='+Date.now();},2000)));
+})();
 </script></body></html>
 """.encode("utf-8")
 
@@ -1430,8 +1454,10 @@ class WebHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(daten)))
             self.end_headers()
             self.wfile.write(daten)
-        elif self.path == "/stream":
+        elif self.path.split("?")[0] == "/stream":
+            self.connection.settimeout(5)                 # tote Verbindungen nach 5 s freigeben
             self.send_response(200)
+            self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
             self.end_headers()
             try:
@@ -1443,7 +1469,7 @@ class WebHandler(BaseHTTPRequestHandler):
                         self.wfile.write(f"Content-Length: {len(jpg)}\r\n\r\n".encode())
                         self.wfile.write(jpg + b"\r\n")
                     time.sleep(1 / 25)
-            except (BrokenPipeError, ConnectionResetError):
+            except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
                 pass
         else:
             self.send_error(404)

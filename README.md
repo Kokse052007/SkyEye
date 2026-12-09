@@ -12,8 +12,9 @@ Diplomarbeit: Eine Drohne mit Raspberry Pi 5 und Hailo-8 AI HAT+ (26 TOPS) erken
 | **v2** | 07.11.2026 | `skyeye_detect.py` | Eigenes Programm: Picamera2 + Hailo direkt, Overlay, CSV-Protokoll |
 | **v3** | 26.11.2026 | `skyeye_test.py` | Testmodus (Pi-Kamera, Webcam, Video, Foto), Web-Oberfläche mit Live-Bild, Foto/Video-Aufnahme, automatische Funde pro Flug (`Flug_Datum`), Einsatzkarte (Leaflet), Dateien-Seite, Temperatur, OSD über MSP, Autostart, Tierart-/Rassen-Klassifizierer, Colab-Trainings |
 | **v4** | 04.12.2026 | `skyeye_test.py` | Kombi-Modus: eigenes Luftbild-Modell (Mensch/Fahrzeug) und Standardmodell (Tiere) gleichzeitig auf dem Hailo-8 |
+| **v5** | 09.12.2026 | `skyeye_test.py` | Livebild verbindet sich nach Tab-Wechsel/Zurück-Taste automatisch neu, hängende Stream-Verbindungen werden freigegeben |
 
-Jede Version ist als **Git-Tag** (`v1` … `v4`) markiert – auf GitHub unter *Tags* bzw. über das Branch-/Tag-Menü
+Jede Version ist als **Git-Tag** (`v1` … `v5`) markiert – auf GitHub unter *Tags* bzw. über das Branch-/Tag-Menü
 auswählbar. Zusätzlich liegen alle Stände im Ordner [`versionen/`](versionen/).
 
 ## Aufbau
