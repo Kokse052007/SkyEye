@@ -233,7 +233,12 @@ aside{background:var(--panel);border-left:1px solid var(--linie);display:flex;fl
 .live{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:var(--ok);letter-spacing:.05em}
 .live:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok);animation:p 1.6s infinite}
 @keyframes p{50%{opacity:.25}}
-.mini{margin-top:10px;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#000;display:block}
+.mini{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#000;display:block}
+.miniwrap{position:relative;margin-top:10px}.miniwrap canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.jetzt{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;min-height:22px;font-size:12px}
+.jetzt span{padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+.jetzt i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.jetzt .leer{background:none;border:none;opacity:.5;padding-left:0}
 .kennzahlen{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
 .zahl{background:var(--panel2);border:1px solid var(--linie);border-radius:8px;padding:9px 10px}
 .zahl span{display:block;font-size:10px;letter-spacing:.08em;color:var(--text2);text-transform:uppercase}
@@ -342,7 +347,8 @@ aside{background:var(--panel);border-left:1px solid var(--linie);display:flex;fl
  <aside>
   <div class="abschnitt">
    <div class="titel">Live-Bild <span class="live">LIVE</span></div>
-   <img class="mini" data-live alt="Live">
+   <div class="miniwrap"><img class="mini" data-live alt="Live"><canvas id="minirahmen"></canvas></div>
+   <div class="jetzt" id="jetzt"><span class="leer">Gerade nichts erkannt</span></div>
    <div class="kennzahlen">
     <div class="zahl"><span>Funde</span><b id="k-funde">0</b></div>
     <div class="zahl"><span>Personen</span><b id="k-pers" style="color:var(--alarm)">0</b></div>
@@ -493,6 +499,20 @@ async function aktualisieren(){
  else if(d.position)ersteAnsicht=false;
 }
 karteStarten();fluegeLaden();aktualisieren();setInterval(aktualisieren,2000);setInterval(fluegeLaden,15000);
+/* Erkennungen live über das kleine Bild zeichnen (im Mini-Bild wären die Rahmen des Overlays zu klein) */
+const GFARBE={mensch:'#ff4d4f',tier:'#2ecc71',fahrzeug:'#3d8bfd'};
+async function jetztErkannt(){if(document.hidden)return;
+ let d;try{d=await (await fetch('/erkennungen',{cache:'no-store'})).json();}catch(e){return;}
+ const c=document.getElementById('minirahmen'),r=c.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
+ c.width=r.width*dpr;c.height=r.height*dpr;const g=c.getContext('2d');g.scale(dpr,dpr);g.clearRect(0,0,r.width,r.height);
+ g.lineWidth=2;g.font='600 11px Inter,system-ui,sans-serif';
+ for(const e of d.liste){const f=GFARBE[e.gruppe]||'#fff',[x0,y0,x1,y1]=e.box;
+  const X=x0*r.width,Y=y0*r.height,W=(x1-x0)*r.width,H=(y1-y0)*r.height;
+  g.strokeStyle=f;g.strokeRect(X,Y,W,H);const t=e.name+' '+Math.round(e.score*100)+'%',tw=g.measureText(t).width+8;
+  g.fillStyle=f;g.fillRect(X,Math.max(0,Y-15),tw,15);g.fillStyle='#fff';g.fillText(t,X+4,Math.max(11,Y-4));}
+ const j=document.getElementById('jetzt');
+ j.innerHTML=d.liste.length?d.liste.map(e=>`<span><i style="background:${GFARBE[e.gruppe]||'#fff'}"></i>${e.name} ${Math.round(e.score*100)}%</span>`).join(''):'<span class="leer">Gerade nichts erkannt</span>';}
+setInterval(jetztErkannt,500);
 document.addEventListener('keydown',e=>{if(e.key=='Escape'){verwaltungSchliessen();document.getElementById('frage-nein').click();}});
 </script>
 <script>
@@ -986,6 +1006,8 @@ def funde_lesen(ordner=None):
 
 
 letzte_zaehlung = {"mensch": 0, "tier": 0, "fahrzeug": 0}
+live_erkennungen = {"liste": []}
+SCHWELLE_MENSCH = None             # eigene (niedrigere) Schwelle für Personen, siehe --threshold-mensch     # aktuelle Erkennungen für die Einsatzkarte (Rahmen über dem Mini-Livebild)
 
 
 def zaehlen(erkennungen):
@@ -1427,6 +1449,8 @@ class WebHandler(BaseHTTPRequestHandler):
                 self.end_headers()
             else:
                 self.send_error(404)
+        elif self.path == "/erkennungen":
+            self._json(live_erkennungen)
         elif self.path == "/temperatur":
             cpu, luefter = temperatur_lesen()
             self._json({"cpu": cpu, "luefter": luefter, "gps": gps_position() is not None})
@@ -1663,7 +1687,37 @@ def rassen_ergaenzen(bild, erkennungen):
     return neu
 
 
-def auswerten(ausgabe, breite, hoehe, schwelle, klassen=None, nur_gruppe=None):
+def fokus_einstellen(kamera, fokus):
+    """Autofokus der Camera Module 3 einstellen (Kameras ohne Autofokus ignorieren das)."""
+    try:
+        from libcamera import controls
+        if "AfMode" not in kamera.camera_controls:
+            return
+        if fokus == "auto":
+            kamera.set_controls({"AfMode": controls.AfModeEnum.Continuous})
+            print("Fokus: Dauer-Autofokus")
+        else:
+            meter = float("inf") if fokus in ("unendlich", "inf") else float(fokus)
+            dioptrien = 0.0 if meter == float("inf") else 1.0 / max(meter, 0.1)
+            kamera.set_controls({"AfMode": controls.AfModeEnum.Manual, "LensPosition": dioptrien})
+            print(f"Fokus: fest auf {'unendlich' if dioptrien == 0 else f'{meter:g} m'}")
+    except Exception as fehler:
+        print(f"Fokus konnte nicht gesetzt werden: {fehler}")
+
+
+def letterbox(rgb, mb, mh):
+    """Bild ohne Verzerrung auf die Modellgröße bringen (wie beim YOLO-Training): skalieren + grauer Rand.
+    Vorher wurde 16:9 auf 1:1 gestaucht – Menschen wurden dadurch schmal und schlechter erkannt."""
+    h, w = rgb.shape[:2]
+    s = min(mb / w, mh / h)
+    nw, nh = round(w * s), round(h * s)
+    px, py = (mb - nw) // 2, (mh - nh) // 2
+    aus = np.full((mh, mb, 3), 114, np.uint8)
+    aus[py:py + nh, px:px + nw] = cv2.resize(rgb, (nw, nh), interpolation=cv2.INTER_AREA)
+    return aus, (s, px, py, mb, mh)
+
+
+def auswerten(ausgabe, breite, hoehe, schwelle, klassen=None, nur_gruppe=None, lb=None):
     klassen = ZIELKLASSEN if klassen is None else klassen
     ergebnis = []
     for klassen_id, detektionen in enumerate(ausgabe):
@@ -1672,8 +1726,17 @@ def auswerten(ausgabe, breite, hoehe, schwelle, klassen=None, nur_gruppe=None):
         name, gruppe = klassen[klassen_id]
         if nur_gruppe and gruppe != nur_gruppe:
             continue
+        grenze = SCHWELLE_MENSCH if (gruppe == "mensch" and SCHWELLE_MENSCH is not None) else schwelle
         for y0, x0, y1, x1, score in detektionen:
-            if score >= schwelle:
+            if score >= grenze:
+                if lb:                                         # Letterbox-Koordinaten -> Originalbild
+                    s, px, py, mb, mh = lb
+                    x0, x1 = (x0 * mb - px) / s / breite, (x1 * mb - px) / s / breite
+                    y0, y1 = (y0 * mh - py) / s / hoehe, (y1 * mh - py) / s / hoehe
+                x0, x1 = min(max(x0, 0.0), 1.0), min(max(x1, 0.0), 1.0)
+                y0, y1 = min(max(y0, 0.0), 1.0), min(max(y1, 0.0), 1.0)
+                if x1 - x0 < 0.002 or y1 - y0 < 0.002:
+                    continue
                 ergebnis.append((name, gruppe, float(score),
                                  (int(x0 * breite), int(y0 * hoehe), int(x1 * breite), int(y1 * hoehe))))
     return ergebnis
@@ -1991,11 +2054,15 @@ def zeichnen(bild, erkennungen, fps):
 
 
 def main():
-    global ausgabe_jpg, aktuelle_fps, anzeige_schwelle
+    global ausgabe_jpg, aktuelle_fps, anzeige_schwelle, live_erkennungen, SCHWELLE_MENSCH
     ap = argparse.ArgumentParser(description="Sky Eye Testmodus")
     ap.add_argument("--quelle", required=True,
                     help="pi (Pi-Kamera), Stream-URL, Webcam-Nummer (0), Videodatei oder Foto")
     ap.add_argument("--threshold", type=float, default=0.45)
+    ap.add_argument("--threshold-mensch", type=float, default=0.35,
+                    help="Eigene Schwelle für Personen (Standard 0.35) – Personen sollen nicht übersehen werden")
+    ap.add_argument("--fokus", default="auto",
+                    help="Camera Module 3: auto (Dauer-Autofokus, Standard), unendlich (für den Flug) oder Abstand in Metern")
     ap.add_argument("--position", help="Test-Koordinaten ohne GPS, z. B. 48.2082,16.3738")
     ap.add_argument("--demo-flug", metavar="LAT,LON",
                     help="Simulierter Suchflug ab diesem Startpunkt (für Vorführungen ohne GPS)")
@@ -2014,6 +2081,7 @@ def main():
     ap.add_argument("--funde", default="mensch,tier",
                     help="Welche Gruppen automatisch als Fund gespeichert werden (mensch,tier,fahrzeug)")
     args = ap.parse_args()
+    SCHWELLE_MENSCH = args.threshold_mensch
     anzeige_schwelle = args.threshold
     global test_position
     if args.position:
@@ -2071,6 +2139,7 @@ def main():
             pi_kamera.configure(pi_kamera.create_video_configuration(
                 main={"size": (1280, 720), "format": "RGB888"}))
             pi_kamera.start()
+            fokus_einstellen(pi_kamera, args.fokus)
             print(f"Pi-Kamera gestartet: {pi_kamera.camera_properties.get('Model', '?')}")
         elif ist_foto:
             bilder = [cv2.imread(quelle)]
@@ -2125,14 +2194,16 @@ def main():
                 bild = cv2.resize(bild, (1280, round(bild.shape[0] * 1280 / bild.shape[1])))
             h, w = bild.shape[:2]
             rgb = cv2.cvtColor(bild, cv2.COLOR_BGR2RGB)
-            auftrag = _starten(hailo, cv2.resize(rgb, (mb, mh)))
+            eingabe, lb = letterbox(rgb, mb, mh)
+            auftrag = _starten(hailo, eingabe)
             tier_auftrag = None
             if tier_hailo is not None:                             # beide Modelle rechnen gleichzeitig
-                tier_auftrag = _starten(tier_hailo, cv2.resize(rgb, (tb, th)))
-            erkennungen = auswerten(_ergebnis(auftrag), w, h, args.threshold)
+                t_eingabe, t_lb = letterbox(rgb, tb, th)
+                tier_auftrag = _starten(tier_hailo, t_eingabe)
+            erkennungen = auswerten(_ergebnis(auftrag), w, h, args.threshold, lb=lb)
             if tier_auftrag is not None:
                 tiere = auswerten(_ergebnis(tier_auftrag), w, h, args.threshold,
-                                  klassen=STANDARD_KLASSEN, nur_gruppe="tier")
+                                  klassen=STANDARD_KLASSEN, nur_gruppe="tier", lb=t_lb)
                 erkennungen = kombinieren(erkennungen, tiere)
             erkennungen = rassen_ergaenzen(bild, erkennungen)
 
@@ -2146,6 +2217,10 @@ def main():
                     print(f"[{time.strftime('%H:%M:%S')}] {REAKTION[gruppe]}: {name} ({score:.0%})")
 
             letzte_zaehlung.update(zaehlen(erkennungen))
+            live_erkennungen = {"zeit": jetzt, "liste": [
+                {"name": n, "gruppe": g, "score": round(sc, 3),
+                 "box": [round(b[0] / w, 4), round(b[1] / h, 4), round(b[2] / w, 4), round(b[3] / h, 4)]}
+                for n, g, sc, b in erkennungen]}
             zeichnen(bild, erkennungen, fps)
             video_bild_schreiben(bild, letzte_zaehlung)
             ok, jpg = cv2.imencode(".jpg", bild, [cv2.IMWRITE_JPEG_QUALITY, 80])
