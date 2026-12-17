@@ -1816,9 +1816,10 @@ def kombinieren(haupt, tiere):
     """Kombi-Modus: Menschen/Fahrzeuge aus dem Luftbild-Modell, Tiere aus dem Standardmodell.
     Ein "Fahrzeug", das an derselben Stelle wie ein Tier liegt, ist in Wahrheit das Tier
     (das Luftbild-Modell kennt keine Tiere und ordnet sie dem ähnlichsten Begriff zu)."""
+    nur_tiere = [t for t in tiere if t[1] == "tier"]
     behalten = [e for e in haupt
-                if not (e[1] == "fahrzeug" and any(_iou(e[3], t[3]) >= KOMBI_UEBERLAPPUNG for t in tiere))]
-    return behalten + tiere
+                if not (e[1] == "fahrzeug" and any(_iou(e[3], t[3]) >= KOMBI_UEBERLAPPUNG for t in nur_tiere))]
+    return doppelte_entfernen(behalten + tiere)
 
 
 _fps_ruhig = {"zeit": 0.0, "wert": 0.0}
@@ -2260,8 +2261,10 @@ def main():
                 tier_auftrag = _starten(tier_hailo, t_eingabe)
             erkennungen = auswerten(_ergebnis(auftrag), w, h, args.threshold, lb=lb)
             if tier_auftrag is not None:
+                # Standardmodell liefert Tiere UND zusätzlich Menschen/Fahrzeuge aus normaler Perspektive
+                # (das Luftbild-Modell kennt nur die Sicht von oben) – doppelte Rahmen werden danach entfernt
                 tiere = auswerten(_ergebnis(tier_auftrag), w, h, args.threshold,
-                                  klassen=STANDARD_KLASSEN, nur_gruppe="tier", lb=t_lb)
+                                  klassen=STANDARD_KLASSEN, lb=t_lb)
                 erkennungen = kombinieren(erkennungen, tiere)
             erkennungen = doppelte_entfernen(erkennungen)
             erkennungen = rassen_ergaenzen(bild, erkennungen)
