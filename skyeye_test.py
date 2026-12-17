@@ -968,6 +968,38 @@ osd = None
 osd_gruppen = {"tier"}
 
 
+MIN_FREI_MB = 300                  # darunter werden keine Fotos/Funde mehr gespeichert
+_platz = {"zeit": 0.0, "mb": 1e9}
+
+
+def freier_speicher_mb():
+    """Freier Platz auf der SD-Karte (höchstens alle 5 s gemessen)."""
+    if time.time() - _platz["zeit"] > 5:
+        try:
+            _platz["mb"] = shutil.disk_usage(AUFNAHME_ORDNER).free / 1e6
+        except OSError:
+            pass
+        _platz["zeit"] = time.time()
+    return _platz["mb"]
+
+
+def sicher_schreiben(datei, daten):
+    """Erst in eine Zwischendatei schreiben, dann umbenennen: es entstehen nie leere/halbe Bilder.
+    Gibt False zurück, wenn kein Platz ist oder das Schreiben scheitert."""
+    if freier_speicher_mb() < MIN_FREI_MB:
+        print(f"WARNUNG: SD-Karte fast voll ({freier_speicher_mb():.0f} MB frei) – {datei.name} nicht gespeichert")
+        return False
+    tmp = datei.with_name(datei.name + ".tmp")
+    try:
+        tmp.write_bytes(daten)
+        tmp.replace(datei)
+        return True
+    except OSError as fehler:
+        print(f"WARNUNG: {datei.name} konnte nicht gespeichert werden: {fehler}")
+        tmp.unlink(missing_ok=True)
+        return False
+
+
 def fund_pruefen(erkennungen, jpg):
     """Legt für jedes NEUE Objekt (Mensch/Tier) genau einen Fund mit Snapshot und Position an."""
     relevant = [e for e in erkennungen if e[1] in fund_gruppen]
@@ -975,7 +1007,8 @@ def fund_pruefen(erkennungen, jpg):
         pos = gps_position()
         FUND_ORDNER.mkdir(parents=True, exist_ok=True)
         datei = FUND_ORDNER / f"fund_{zeitstempel()}_{o['gruppe']}_{o['id']}.jpg"
-        datei.write_bytes(jpg)
+        if not sicher_schreiben(datei, jpg):
+            continue
         datei.with_suffix(".json").write_text(json.dumps({
             "objekt": o["id"], "gruppe": o["gruppe"], "name": o["name"], "score": round(o["score"], 3),
             "anzahl": sum(1 for e in relevant if e[1] == o["gruppe"]),
@@ -1038,7 +1071,8 @@ def foto_speichern():
     while datei.exists():                                  # zwei Fotos in derselben Sekunde
         datei = FLUG_ORDNER / f"foto_{zeitstempel()}_{nr}.jpg"
         nr += 1
-    datei.write_bytes(jpg)
+    if not sicher_schreiben(datei, jpg):
+        return "Foto NICHT gespeichert – SD-Karte voll oder Schreibfehler."
     metadaten_schreiben(datei, typ="foto", erkannt=dict(letzte_zaehlung))
     print(f"Foto gespeichert: {datei}")
     return f"Foto gespeichert: {datei.name}"
@@ -1754,6 +1788,30 @@ def _ergebnis(auftrag):
     return auftrag.result() if hasattr(auftrag, "result") else auftrag
 
 
+def doppelte_entfernen(erkennungen):
+    """Doppelte Rahmen für dasselbe Objekt entfernen (z. B. großer + kleiner Rahmen um dieselbe Person,
+    oder dieselbe Stelle gleichzeitig als "Mensch" und "Hund"). Der sicherere Rahmen bleibt."""
+    def anteil_im_anderen(a, b):                     # wie viel von a liegt in b
+        ix = max(0, min(a[2], b[2]) - max(a[0], b[0]))
+        iy = max(0, min(a[3], b[3]) - max(a[1], b[1]))
+        flaeche = max(1, (a[2] - a[0]) * (a[3] - a[1]))
+        return ix * iy / flaeche
+    behalten = []
+    for e in sorted(erkennungen, key=lambda e: e[2], reverse=True):
+        doppelt = False
+        for k in behalten:
+            if e[1] == k[1]:
+                if _iou(e[3], k[3]) > 0.45 or anteil_im_anderen(e[3], k[3]) > 0.75 or anteil_im_anderen(k[3], e[3]) > 0.75:
+                    doppelt = True
+            elif _iou(e[3], k[3]) > 0.6:
+                doppelt = True
+            if doppelt:
+                break
+        if not doppelt:
+            behalten.append(e)
+    return behalten
+
+
 def kombinieren(haupt, tiere):
     """Kombi-Modus: Menschen/Fahrzeuge aus dem Luftbild-Modell, Tiere aus dem Standardmodell.
     Ein "Fahrzeug", das an derselben Stelle wie ein Tier liegt, ist in Wahrheit das Tier
@@ -2205,6 +2263,7 @@ def main():
                 tiere = auswerten(_ergebnis(tier_auftrag), w, h, args.threshold,
                                   klassen=STANDARD_KLASSEN, nur_gruppe="tier", lb=t_lb)
                 erkennungen = kombinieren(erkennungen, tiere)
+            erkennungen = doppelte_entfernen(erkennungen)
             erkennungen = rassen_ergaenzen(bild, erkennungen)
 
             jetzt = time.time()

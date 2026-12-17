@@ -16,8 +16,9 @@ Diplomarbeit: Eine Drohne mit Raspberry Pi 5 und Hailo-8 AI HAT+ (26 TOPS) erken
 | **v6** | 09.12.2026 | `skyeye_test.py` | Livebild auf der Einsatzkarte (Safari): Stream wird wirklich getrennt, nur eine Verbindung pro Bild, höchstens 2 Streams pro Gerät |
 | **v7** | 09.12.2026 | `skyeye_test.py` | Telemetrie-Leiste im Overlay wackelt nicht mehr: feste Feldbreiten, Bildrate nur 2× pro Sekunde aktualisiert |
 | **v8** | 17.12.2026 | `skyeye_test.py` | Einsatzkarte zeigt Rahmen + Liste der aktuellen Erkennungen über dem Mini-Livebild; Letterbox statt Verzerren (bessere Personenerkennung); eigene Personen-Schwelle 0,35; Autofokus-Option `--fokus` |
+| **v9** | 17.12.2026 | `skyeye_test.py` | Doppelte Rahmen (groß/klein, Mensch+Tier an derselben Stelle) werden entfernt; Fund- und Fotobilder werden sicher geschrieben, bei voller SD-Karte Warnung statt leerer Dateien |
 
-Jede Version ist als **Git-Tag** (`v1` … `v8`) markiert – auf GitHub unter *Tags* bzw. über das Branch-/Tag-Menü
+Jede Version ist als **Git-Tag** (`v1` … `v9`) markiert – auf GitHub unter *Tags* bzw. über das Branch-/Tag-Menü
 auswählbar. Zusätzlich liegen alle Stände im Ordner [`versionen/`](versionen/).
 
 ## Aufbau
